@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ffi-id-vault.netlify.app/sitemap.xml

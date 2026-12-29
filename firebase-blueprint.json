@@ -1,0 +1,363 @@
+{
+  "entities": {
+    "MarketplaceSettings": {
+      "title": "MarketplaceSettings",
+      "description": "Global payment and pricing configuration managed by the admin.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "upiId": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "payeeName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "customQrDataUrl": { "type": "string", "maxLength": 350000 },
+        "listingFee": { "type": "integer" },
+        "verifiedFee": { "type": "integer" },
+        "verifiedBuyerFee": { "type": "integer" },
+        "boostFee": { "type": "integer" },
+        "boostDays": { "type": "integer" },
+        "supportFee": { "type": "integer" },
+        "supportNote": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "upiId", "payeeName", "listingFee", "verifiedFee", "boostFee", "boostDays", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registry document identifying admin UIDs.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "AdminVault": {
+      "title": "AdminVault",
+      "description": "Salted SHA-256 hashes for Admin Username, PIN, and 3x3 Pattern Lock.",
+      "type": "object",
+      "properties": {
+        "usernameHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "pinHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "patternHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "salt": { "type": "string", "minLength": 16, "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["usernameHash", "pinHash", "patternHash", "salt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Maps a unique lowercase username to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII seller profile containing username and permanent verified badge state.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-zA-Z0-9_]+$" },
+        "accountRole": { "type": "string", "enum": ["buyer", "seller"] },
+        "isVerified": { "type": "boolean" },
+        "isVerifiedBuyer": { "type": "boolean" },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "verifiedBuyerAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "isVerified", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user record readable only by owner and admin.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-zA-Z0-9_]+$" },
+        "authMode": { "type": "string", "enum": ["username_password", "google_admin"] },
+        "accountRole": { "type": "string", "enum": ["buyer", "seller"] },
+        "isVerified": { "type": "boolean" },
+        "isVerifiedBuyer": { "type": "boolean" },
+        "hasSupportAccess": { "type": "boolean" },
+        "isBanned": { "type": "boolean" },
+        "banUntil": { "type": "string", "format": "date-time" },
+        "banReason": { "type": "string", "maxLength": 240 },
+        "banDuration": { "type": "string", "enum": ["24h", "7d", "30d", "permanent"] },
+        "bannedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "authMode", "isVerified", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Free support request submitted by a user with lifetime ₹19 support access.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "problem": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "details": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "chatId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "problem", "details", "status", "createdAt", "updatedAt"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Free Fire ID listing summary card and metadata.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerUsername": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "title": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "level": { "type": "integer" },
+        "brRank": { "type": "string", "enum": ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Heroic", "Master", "Grandmaster"] },
+        "csRank": { "type": "string", "enum": ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Heroic", "Master", "Grandmaster"] },
+        "likes": { "type": "integer" },
+        "price": { "type": "integer" },
+        "server": { "type": "string", "enum": ["India", "Bangladesh", "Singapore", "Indonesia", "Middle East", "Europe", "Brazil", "North America"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "coverThumb": { "type": "string", "maxLength": 220000 },
+        "screenshotCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending_approval", "active", "rejected", "sold"] },
+        "isAdminListing": { "type": "boolean" },
+        "isBoosted": { "type": "boolean" },
+        "boostUntil": { "type": "string", "format": "date-time" },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerUsername", "title", "level", "brRank", "csRank", "likes", "price", "server", "description", "coverThumb", "screenshotCount", "status", "isBoosted", "createdAt", "updatedAt"]
+    },
+    "ListingScreenshot": {
+      "title": "ListingScreenshot",
+      "description": "Single compressed screenshot belonging to a listing.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer" },
+        "imageData": { "type": "string", "minLength": 20, "maxLength": 350000 },
+        "caption": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["index", "imageData", "createdAt"]
+    },
+    "ListingCredentials": {
+      "title": "ListingCredentials",
+      "description": "Strictly admin-only private login credentials for an Admin ID listing, auto-sent to the buyer's private deal chat upon payment approval.",
+      "type": "object",
+      "properties": {
+        "loginType": { "type": "string", "enum": ["Google", "Facebook", "VK", "Twitter", "Other"] },
+        "loginId": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "password": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "twoFactorCode": { "type": "string", "maxLength": 200 },
+        "recoveryEmail": { "type": "string", "maxLength": 160 },
+        "recoveryPassword": { "type": "string", "maxLength": 160 },
+        "recoveryTwoFactorCode": { "type": "string", "maxLength": 200 },
+        "recoveryNote": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loginType", "loginId", "password", "updatedAt"]
+    },
+    "PaymentSubmission": {
+      "title": "PaymentSubmission",
+      "description": "UPI payment proof submitted by a buyer or seller for admin review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "type": { "type": "string", "enum": ["listing_fee", "verified_badge", "verified_buyer_badge", "boost_listing", "buy_id", "support_fee"] },
+        "amount": { "type": "integer" },
+        "utrNumber": { "type": "string", "minLength": 6, "maxLength": 40, "pattern": "^[a-zA-Z0-9\\-_]+$" },
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 80 },
+        "supportDetails": { "type": "string", "maxLength": 300 },
+        "sellerId": { "type": "string", "maxLength": 128 },
+        "sellerUsername": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "chatId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "type", "amount", "utrNumber", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentProof": {
+      "title": "PaymentProof",
+      "description": "Compressed screenshot image for a payment submission.",
+      "type": "object",
+      "properties": {
+        "imageData": { "type": "string", "minLength": 20, "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["imageData", "createdAt"]
+    },
+    "DealChat": {
+      "title": "DealChat",
+      "description": "Admin-initiated deal room containing complete listing and UTR summary.",
+      "type": "object",
+      "properties": {
+        "participantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantUsername": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "roleLabel": { "type": "string", "enum": ["buyer", "seller", "badge", "boost", "support"] },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "listingId": { "type": "string", "maxLength": 128 },
+        "dealTitle": { "type": "string", "maxLength": 100 },
+        "dealSummary": { "type": "string", "maxLength": 600 },
+        "utrNumber": { "type": "string", "maxLength": 40 },
+        "amount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "lastMessage": { "type": "string", "maxLength": 200 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantUid", "participantUsername", "roleLabel", "dealTitle", "dealSummary", "amount", "status", "lastMessage", "lastMessageAt", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside an admin deal chat room.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "isAdmin": { "type": "boolean" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "isAdmin", "text", "createdAt"]
+    },
+    "DirectChat": {
+      "title": "DirectChat",
+      "description": "Free peer-to-peer chat room between a buyer and a seller to negotiate and share details or QR codes.",
+      "type": "object",
+      "properties": {
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "uidA": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "usernameA": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "uidB": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "usernameB": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "listingId": { "type": "string", "maxLength": 128 },
+        "listingTitle": { "type": "string", "maxLength": 80 },
+        "listingPrice": { "type": "integer" },
+        "lastMessage": { "type": "string", "maxLength": 200 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantUids", "uidA", "usernameA", "uidB", "usernameB", "lastMessage", "lastMessageAt", "createdAt"]
+    },
+    "DirectChatMessage": {
+      "title": "DirectChatMessage",
+      "description": "Message inside a free direct buyer-seller chat supporting text and compressed QR/photo attachments.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "text": { "type": "string", "maxLength": 1500 },
+        "imageData": { "type": "string", "maxLength": 350000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "createdAt"]
+    },
+    "Rating": {
+      "title": "Rating",
+      "description": "One 1-to-5 star platform rating per user with username and zero text description.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-zA-Z0-9_]+$" },
+        "stars": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stars", "createdAt", "updatedAt"]
+    },
+    "ActivityEvent": {
+      "title": "ActivityEvent",
+      "description": "Public real-time announcement emitted when admin approves a buy, listing, badge, boost, or support purchase.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["buy", "list", "seller_badge", "buyer_badge", "boost", "support"] },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "listingTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isAdmin": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "username", "listingTitle", "isAdmin", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceSettings" },
+      "description": "Global marketplace pricing and UPI payment settings."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin UID allowlist."
+    },
+    "/admins/{adminId}/vault/{docId}": {
+      "schema": { "$ref": "#/entities/AdminVault" },
+      "description": "Admin 3-factor lock hashes (Username + PIN + Pattern)."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase username claims."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII seller badge and username records."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account records."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Lifetime support tickets submitted by users with approved ₹19 access."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Free Fire ID listing metadata."
+    },
+    "/listings/{listingId}/screenshots/{shotId}": {
+      "schema": { "$ref": "#/entities/ListingScreenshot" },
+      "description": "Individual compressed screenshots for each listing (minimum 5, maximum 10)."
+    },
+    "/listings/{listingId}/credentials/{credId}": {
+      "schema": { "$ref": "#/entities/ListingCredentials" },
+      "description": "Strictly admin-only private login credentials auto-sent to the buyer's private deal chat upon approval."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentSubmission" },
+      "description": "UPI UTR payment submissions for listings, badges, boosts, and purchases."
+    },
+    "/payments/{paymentId}/proof/{proofId}": {
+      "schema": { "$ref": "#/entities/PaymentProof" },
+      "description": "Payment screenshot proof stored separately from list documents."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/DealChat" },
+      "description": "Escrow and support deal chat rooms opened by admin."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside a deal chat."
+    },
+    "/directChats/{chatId}": {
+      "schema": { "$ref": "#/entities/DirectChat" },
+      "description": "Free direct buyer-seller chat rooms."
+    },
+    "/directChats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectChatMessage" },
+      "description": "Two-way text and QR/photo messages inside a free direct chat."
+    },
+    "/ratings/{userId}": {
+      "schema": { "$ref": "#/entities/Rating" },
+      "description": "Public star-only ratings (1–5 stars, one per user, zero description/text)."
+    },
+    "/activityFeed/{eventId}": {
+      "schema": { "$ref": "#/entities/ActivityEvent" },
+      "description": "Public real-time notifications for verified buy and list events."
+    }
+  }
+}

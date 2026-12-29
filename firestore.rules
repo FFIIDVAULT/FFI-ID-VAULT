@@ -1,0 +1,671 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'sunnyimportantinfo@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isNotBanned() {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isAdmin()
+        || !('isBanned' in userData)
+        || userData.isBanned != true
+        || ('banUntil' in userData && userData.banUntil is timestamp && request.time >= userData.banUntil);
+    }
+
+    function isValidUsername(name) {
+      return name is string
+        && name.size() >= 3
+        && name.size() <= 24
+        && name.matches('^[a-zA-Z0-9_]+$');
+    }
+
+    function isValidRank(rank) {
+      return rank in ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Heroic', 'Master', 'Grandmaster'];
+    }
+
+    function isValidServer(server) {
+      return server in ['India', 'Bangladesh', 'Singapore', 'Indonesia', 'Middle East', 'Europe', 'Brazil', 'North America'];
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['brandName', 'upiId', 'payeeName', 'listingFee', 'verifiedFee', 'boostFee', 'boostDays', 'updatedAt'])
+        && data.keys().hasOnly(['brandName', 'upiId', 'payeeName', 'customQrDataUrl', 'listingFee', 'verifiedFee', 'verifiedBuyerFee', 'boostFee', 'boostDays', 'supportFee', 'supportNote', 'updatedAt'])
+        && data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 40
+        && data.upiId is string && data.upiId.size() <= 80
+        && data.payeeName is string && data.payeeName.size() >= 1 && data.payeeName.size() <= 60
+        && (!('customQrDataUrl' in data) || (data.customQrDataUrl is string && data.customQrDataUrl.size() <= 350000))
+        && (!('verifiedBuyerFee' in data) || (data.verifiedBuyerFee is int && data.verifiedBuyerFee >= 0 && data.verifiedBuyerFee <= 100000))
+        && (!('supportFee' in data) || (data.supportFee is int && data.supportFee >= 0 && data.supportFee <= 10000))
+        && (!('supportNote' in data) || (data.supportNote is string && data.supportNote.size() <= 240))
+        && data.listingFee is int && data.listingFee >= 0 && data.listingFee <= 10000
+        && data.verifiedFee is int && data.verifiedFee >= 0 && data.verifiedFee <= 100000
+        && data.boostFee is int && data.boostFee >= 0 && data.boostFee <= 100000
+        && data.boostDays is int && data.boostDays >= 1 && data.boostDays <= 365
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt'])
+        && isValidId(data.uid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['username', 'isVerified', 'createdAt'])
+        && data.keys().hasOnly(['username', 'accountRole', 'isVerified', 'isVerifiedBuyer', 'verifiedAt', 'verifiedBuyerAt', 'createdAt'])
+        && isValidUsername(data.username)
+        && (!('accountRole' in data) || data.accountRole in ['buyer', 'seller'])
+        && data.isVerified is bool
+        && (!('isVerifiedBuyer' in data) || data.isVerifiedBuyer is bool)
+        && (!('verifiedAt' in data) || data.verifiedAt is timestamp)
+        && (!('verifiedBuyerAt' in data) || data.verifiedBuyerAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['username', 'authMode', 'isVerified', 'createdAt'])
+        && data.keys().hasOnly(['username', 'authMode', 'accountRole', 'isVerified', 'isVerifiedBuyer', 'hasSupportAccess', 'isBanned', 'banUntil', 'banReason', 'banDuration', 'bannedAt', 'createdAt'])
+        && isValidUsername(data.username)
+        && data.authMode in ['username_password', 'google_admin']
+        && (!('accountRole' in data) || data.accountRole in ['buyer', 'seller'])
+        && data.isVerified is bool
+        && (!('isVerifiedBuyer' in data) || data.isVerifiedBuyer is bool)
+        && (!('hasSupportAccess' in data) || data.hasSupportAccess is bool)
+        && (!('isBanned' in data) || data.isBanned is bool)
+        && (!('banUntil' in data) || data.banUntil == null || data.banUntil is timestamp)
+        && (!('banReason' in data) || (data.banReason is string && data.banReason.size() <= 240))
+        && (!('banDuration' in data) || data.banDuration in ['24h', '7d', '30d', 'permanent'])
+        && (!('bannedAt' in data) || data.bannedAt == null || data.bannedAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['userId', 'username', 'problem', 'details', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'username', 'problem', 'details', 'status', 'chatId', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidUsername(data.username)
+        && data.problem is string && data.problem.size() >= 3 && data.problem.size() <= 100
+        && data.details is string && data.details.size() <= 300
+        && data.status in ['open', 'resolved']
+        && (!('chatId' in data) || isValidId(data.chatId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll(['sellerId', 'sellerUsername', 'title', 'level', 'brRank', 'csRank', 'likes', 'price', 'server', 'description', 'coverThumb', 'screenshotCount', 'status', 'isBoosted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sellerId', 'sellerUsername', 'title', 'level', 'brRank', 'csRank', 'likes', 'price', 'server', 'description', 'coverThumb', 'screenshotCount', 'status', 'isAdminListing', 'isBoosted', 'boostUntil', 'adminNote', 'paymentId', 'createdAt', 'updatedAt'])
+        && isValidId(data.sellerId)
+        && isValidUsername(data.sellerUsername)
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 80
+        && data.level is int && data.level >= 1 && data.level <= 100
+        && isValidRank(data.brRank)
+        && isValidRank(data.csRank)
+        && data.likes is int && data.likes >= 0 && data.likes <= 10000000
+        && data.price is int && data.price >= 1 && data.price <= 5000000
+        && isValidServer(data.server)
+        && data.description is string && data.description.size() <= 600
+        && data.coverThumb is string && data.coverThumb.size() <= 220000
+        && data.screenshotCount is int && (data.screenshotCount >= 5 || (isAdmin() && data.screenshotCount >= 1)) && data.screenshotCount <= 10
+        && data.status in ['pending_approval', 'active', 'rejected', 'sold']
+        && (!('isAdminListing' in data) || data.isAdminListing is bool)
+        && data.isBoosted is bool
+        && (!('boostUntil' in data) || data.boostUntil is timestamp)
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 240))
+        && (!('paymentId' in data) || isValidId(data.paymentId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScreenshot(data) {
+      return data.keys().hasAll(['index', 'imageData', 'createdAt'])
+        && data.keys().hasOnly(['index', 'imageData', 'caption', 'createdAt'])
+        && data.index is int && data.index >= 0 && data.index <= 9
+        && data.imageData is string && data.imageData.size() >= 20 && data.imageData.size() <= 350000
+        && (!('caption' in data) || (data.caption is string && data.caption.size() <= 80))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCredentials(data) {
+      return data.keys().hasAll(['loginType', 'loginId', 'password', 'updatedAt'])
+        && data.keys().hasOnly(['loginType', 'loginId', 'password', 'twoFactorCode', 'recoveryEmail', 'recoveryPassword', 'recoveryTwoFactorCode', 'recoveryNote', 'updatedAt'])
+        && data.loginType in ['Google', 'Facebook', 'VK', 'Twitter', 'Other']
+        && data.loginId is string && data.loginId.size() >= 1 && data.loginId.size() <= 160
+        && data.password is string && data.password.size() >= 1 && data.password.size() <= 160
+        && (!('twoFactorCode' in data) || (data.twoFactorCode is string && data.twoFactorCode.size() <= 200))
+        && (!('recoveryEmail' in data) || (data.recoveryEmail is string && data.recoveryEmail.size() <= 160))
+        && (!('recoveryPassword' in data) || (data.recoveryPassword is string && data.recoveryPassword.size() <= 160))
+        && (!('recoveryTwoFactorCode' in data) || (data.recoveryTwoFactorCode is string && data.recoveryTwoFactorCode.size() <= 200))
+        && (!('recoveryNote' in data) || (data.recoveryNote is string && data.recoveryNote.size() <= 300))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['userId', 'username', 'type', 'amount', 'utrNumber', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'username', 'type', 'amount', 'utrNumber', 'listingId', 'listingTitle', 'supportDetails', 'sellerId', 'sellerUsername', 'status', 'adminNote', 'chatId', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidUsername(data.username)
+        && data.type in ['listing_fee', 'verified_badge', 'verified_buyer_badge', 'boost_listing', 'buy_id', 'support_fee']
+        && data.amount is int && data.amount >= 1 && data.amount <= 5000000
+        && data.utrNumber is string && data.utrNumber.size() >= 6 && data.utrNumber.size() <= 40 && data.utrNumber.matches('^[a-zA-Z0-9\\-_]+$')
+        && (!('listingId' in data) || isValidId(data.listingId))
+        && (!('listingTitle' in data) || (data.listingTitle is string && data.listingTitle.size() <= 80))
+        && (!('supportDetails' in data) || (data.supportDetails is string && data.supportDetails.size() <= 300))
+        && (!('sellerId' in data) || isValidId(data.sellerId))
+        && (!('sellerUsername' in data) || isValidUsername(data.sellerUsername))
+        && data.status in ['pending', 'approved', 'rejected']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 240))
+        && (!('chatId' in data) || isValidId(data.chatId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProof(data) {
+      return data.keys().hasAll(['imageData', 'createdAt'])
+        && data.keys().hasOnly(['imageData', 'createdAt'])
+        && data.imageData is string && data.imageData.size() >= 20 && data.imageData.size() <= 350000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['participantUid', 'participantUsername', 'roleLabel', 'dealTitle', 'dealSummary', 'amount', 'status', 'lastMessage', 'lastMessageAt', 'createdAt'])
+        && data.keys().hasOnly(['participantUid', 'participantUsername', 'roleLabel', 'paymentId', 'listingId', 'dealTitle', 'dealSummary', 'utrNumber', 'amount', 'status', 'lastMessage', 'lastMessageAt', 'createdAt'])
+        && isValidId(data.participantUid)
+        && isValidUsername(data.participantUsername)
+        && data.roleLabel in ['buyer', 'seller', 'badge', 'boost', 'support']
+        && (!('paymentId' in data) || isValidId(data.paymentId))
+        && (!('listingId' in data) || isValidId(data.listingId))
+        && data.dealTitle is string && data.dealTitle.size() >= 2 && data.dealTitle.size() <= 100
+        && data.dealSummary is string && data.dealSummary.size() >= 2 && data.dealSummary.size() <= 600
+        && (!('utrNumber' in data) || (data.utrNumber is string && data.utrNumber.size() <= 40))
+        && data.amount is int && data.amount >= 0 && data.amount <= 5000000
+        && data.status in ['open', 'closed']
+        && data.lastMessage is string && data.lastMessage.size() <= 200
+        && data.lastMessageAt is timestamp
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'isAdmin', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'senderName', 'isAdmin', 'text', 'createdAt'])
+        && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.isAdmin is bool
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImageDataUrl(value) {
+      return value is string
+        && value.size() >= 30
+        && value.size() <= 350000
+        && (
+          value[0:23] == 'data:image/jpeg;base64,'
+          || value[0:22] == 'data:image/png;base64,'
+          || value[0:23] == 'data:image/webp;base64,'
+        );
+    }
+
+    function isValidDirectChat(data) {
+      return data.keys().hasAll(['participantUids', 'uidA', 'usernameA', 'uidB', 'usernameB', 'lastMessage', 'lastMessageAt', 'createdAt'])
+        && data.keys().hasOnly(['participantUids', 'uidA', 'usernameA', 'uidB', 'usernameB', 'listingId', 'listingTitle', 'listingPrice', 'lastMessage', 'lastMessageAt', 'createdAt'])
+        && data.participantUids is list && data.participantUids.size() == 2
+        && isValidId(data.uidA) && isValidId(data.uidB)
+        && data.uidA != data.uidB
+        && data.participantUids[0] == data.uidA
+        && data.participantUids[1] == data.uidB
+        && isValidUsername(data.usernameA) && isValidUsername(data.usernameB)
+        && (!('listingId' in data) || isValidId(data.listingId))
+        && (!('listingTitle' in data) || (data.listingTitle is string && data.listingTitle.size() <= 80))
+        && (!('listingPrice' in data) || (data.listingPrice is int && data.listingPrice >= 0 && data.listingPrice <= 5000000))
+        && data.lastMessage is string && data.lastMessage.size() <= 200
+        && data.lastMessageAt is timestamp
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'senderName', 'text', 'imageData', 'createdAt'])
+        && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && (!('text' in data) || (data.text is string && data.text.size() <= 1500))
+        && (!('imageData' in data) || isValidImageDataUrl(data.imageData))
+        && (('text' in data && data.text.size() > 0) || ('imageData' in data && data.imageData.size() >= 30))
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Settings (public read for UPI QR & fee prices, admin write)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow create, update: if isValidId(settingId) && isValidSettings(incoming()) && incoming().updatedAt == request.time && isAdmin();
+      allow delete: if false;
+    }
+
+    // 2. Admins registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminId) && isAdmin();
+
+      // Admin 3-factor lock (hashed Username + PIN + Pattern)
+      match /vault/{docId} {
+        allow get: if isValidId(adminId) && isValidId(docId) && isAdmin();
+        allow create, update: if isValidId(adminId) && isValidId(docId) && isAdmin()
+          && incoming().keys().hasAll(['usernameHash', 'pinHash', 'patternHash', 'salt', 'updatedAt'])
+          && incoming().keys().hasOnly(['usernameHash', 'pinHash', 'patternHash', 'salt', 'updatedAt'])
+          && incoming().usernameHash is string && incoming().usernameHash.size() == 64
+          && incoming().pinHash is string && incoming().pinHash.size() == 64
+          && incoming().patternHash is string && incoming().patternHash.size() == 64
+          && incoming().salt is string && incoming().salt.size() >= 16 && incoming().salt.size() <= 64
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    // 3. Unique username claims (no PII)
+    match /usernames/{username} {
+      allow get: if isValidId(username);
+      allow create: if isSignedIn()
+        && username.matches('^[a-z0-9_]{3,24}$')
+        && isValidUsernameClaim(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/usernames/$(username));
+      allow update: if false;
+      allow delete: if isValidId(username) && isAdmin();
+    }
+
+    // 4. Public non-PII profiles (username & permanent verified seller / buyer badge)
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if isAdmin() || resource.data.isVerified == true || resource.data.isVerifiedBuyer == true;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().isVerified == false
+        && (!('isVerifiedBuyer' in incoming()) || incoming().isVerifiedBuyer == false)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidPublicProfile(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 5. Private user accounts (strictly owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().isVerified == false
+        && (!('isVerifiedBuyer' in incoming()) || incoming().isVerifiedBuyer == false)
+        && (!('hasSupportAccess' in incoming()) || incoming().hasSupportAccess == false)
+        && (!('isBanned' in incoming()) || incoming().isBanned == false)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserAccount(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 5b. Lifetime Support Tickets (only users with approved ₹19 lifetime access)
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hasSupportAccess == true
+        && isNotBanned();
+      allow update: if isValidId(ticketId)
+        && isValidSupportTicket(incoming())
+        && isAdmin()
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(ticketId) && isAdmin();
+    }
+
+    // 6. Free Fire ID Listings
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().status == 'active'
+        || existing().status == 'sold'
+        || (isSignedIn() && existing().sellerId == request.auth.uid)
+        || isAdmin()
+      );
+      allow list: if resource.data.status == 'active'
+        || resource.data.status == 'sold'
+        || (isSignedIn() && resource.data.sellerId == request.auth.uid)
+        || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().status == 'pending_approval'
+            && incoming().isBoosted == false
+            && (!('isAdminListing' in incoming()) || incoming().isAdminListing == false)
+            && ('accountRole' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+                && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountRole == 'seller')
+            && isNotBanned()
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().sellerId == request.auth.uid
+            && existing().status in ['pending_approval', 'rejected']
+            && incoming().status == existing().status
+            && incoming().isBoosted == existing().isBoosted
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'price', 'paymentId', 'updatedAt'])
+            && isNotBanned()
+          )
+          || (
+            existing().sellerId == request.auth.uid
+            && existing().status == 'active'
+            && incoming().status == existing().status
+            && incoming().isBoosted == existing().isBoosted
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentId', 'updatedAt'])
+            && isNotBanned()
+          )
+        );
+      allow delete: if isSignedIn()
+        && isValidId(listingId)
+        && (isAdmin() || (existing().sellerId == request.auth.uid && existing().status in ['pending_approval', 'rejected'] && isNotBanned()));
+
+      // Master Gate subcollection for 5 listing screenshots
+      match /screenshots/{shotId} {
+        allow get, list: if (
+          get(/databases/$(database)/documents/listings/$(listingId)).data.status in ['active', 'sold']
+          || (isSignedIn() && get(/databases/$(database)/documents/listings/$(listingId)).data.sellerId == request.auth.uid)
+          || isAdmin()
+        );
+        allow create: if isSignedIn()
+          && isValidId(listingId)
+          && isValidId(shotId)
+          && isValidScreenshot(incoming())
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/listings/$(listingId)).data.sellerId == request.auth.uid
+          && isNotBanned();
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(listingId) && isValidId(shotId) && isAdmin();
+      }
+
+      // Strictly admin-only private login credentials (never readable by buyers/public)
+      match /credentials/{credId} {
+        allow get: if isValidId(listingId) && isValidId(credId) && isAdmin();
+        allow list: if isAdmin();
+        allow create, update: if isValidId(listingId)
+          && isValidId(credId)
+          && isValidCredentials(incoming())
+          && incoming().updatedAt == request.time
+          && isAdmin();
+        allow delete: if isValidId(listingId) && isValidId(credId) && isAdmin();
+      }
+    }
+
+    // 7. Payment submissions (UTR + amount + approval workflow)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(paymentId)
+        && isValidPayment(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isNotBanned()
+            && (
+              (incoming().type == 'buy_id' && (
+                    !('accountRole' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+                    || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountRole != 'seller'
+                  ))
+              || (incoming().type == 'listing_fee' && (
+                    'accountRole' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+                    && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountRole == 'seller'
+                  ))
+              || (incoming().type in ['verified_badge', 'verified_buyer_badge', 'boost_listing', 'support_fee'])
+            )
+          )
+        );
+      allow update: if isValidId(paymentId)
+        && isValidPayment(incoming())
+        && isAdmin()
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(paymentId) && isAdmin();
+
+      // Master Gate subcollection for payment screenshot proof
+      match /proof/{proofId} {
+        allow get, list: if isSignedIn() && (
+          get(/databases/$(database)/documents/payments/$(paymentId)).data.userId == request.auth.uid
+          || isAdmin()
+        );
+        allow create: if isSignedIn()
+          && isValidId(paymentId)
+          && isValidId(proofId)
+          && isValidProof(incoming())
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/payments/$(paymentId)).data.userId == request.auth.uid
+          && isNotBanned();
+        allow update: if false;
+        allow delete: if isValidId(paymentId) && isValidId(proofId) && isAdmin();
+      }
+    }
+
+    // 8. Admin-opened Deal Chats
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isSignedIn() && (existing().participantUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.participantUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(chatId)
+        && isValidChat(incoming())
+        && isAdmin()
+        && incoming().createdAt == request.time
+        && incoming().lastMessageAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(chatId)
+        && isValidChat(incoming())
+        && incoming().participantUid == existing().participantUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastMessageAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(chatId) && isAdmin();
+
+      // Master Gate subcollection for chat messages (read by participant or admin; write strictly admin-only)
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.participantUid == request.auth.uid
+          || isAdmin()
+        );
+        allow create: if isSignedIn()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && isValidMessage(incoming())
+          && incoming().senderUid == request.auth.uid
+          && incoming().isAdmin == true
+          && incoming().createdAt == request.time
+          && isAdmin();
+        allow update: if false;
+        allow delete: if isValidId(chatId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    function isNotAdminDirectChat(data) {
+      return data.usernameA.lower() != 'ffvault_admin'
+        && data.usernameB.lower() != 'ffvault_admin'
+        && !exists(/databases/$(database)/documents/admins/$(data.uidA))
+        && !exists(/databases/$(database)/documents/admins/$(data.uidB));
+    }
+
+    // 9. Free Direct Buyer-Seller Chats (text + QR/photo sharing)
+    match /directChats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId) && (
+        resource == null
+        || request.auth.uid in existing().participantUids
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        request.auth.uid in resource.data.participantUids
+        || isAdmin()
+      );
+      allow create: if isSignedIn()
+        && isValidId(chatId)
+        && isValidDirectChat(incoming())
+        && request.auth.uid in incoming().participantUids
+        && incoming().createdAt == request.time
+        && incoming().lastMessageAt == request.time
+        && (isAdmin() || isNotAdminDirectChat(incoming()))
+        && isNotBanned();
+      allow update: if isSignedIn()
+        && isValidId(chatId)
+        && isValidDirectChat(incoming())
+        && (request.auth.uid in existing().participantUids || isAdmin())
+        && incoming().participantUids == existing().participantUids
+        && incoming().uidA == existing().uidA
+        && incoming().uidB == existing().uidB
+        && incoming().usernameA == existing().usernameA
+        && incoming().usernameB == existing().usernameB
+        && incoming().createdAt == existing().createdAt
+        && incoming().lastMessageAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'listingId', 'listingTitle', 'listingPrice'])
+        && (isAdmin() || isNotAdminDirectChat(existing()))
+        && isNotBanned();
+      allow delete: if isValidId(chatId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() && (
+          request.auth.uid in get(/databases/$(database)/documents/directChats/$(chatId)).data.participantUids
+          || isAdmin()
+        );
+        allow create: if isSignedIn()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && isValidDirectMessage(incoming())
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            isAdmin()
+            || (
+              request.auth.uid in get(/databases/$(database)/documents/directChats/$(chatId)).data.participantUids
+              && isNotAdminDirectChat(get(/databases/$(database)/documents/directChats/$(chatId)).data)
+            )
+          )
+          && isNotBanned();
+        allow update: if false;
+        allow delete: if isValidId(chatId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    function isValidRating(data) {
+      return data.keys().hasAll(['stars', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['stars', 'username', 'createdAt', 'updatedAt'])
+        && data.stars is int && data.stars >= 1 && data.stars <= 5
+        && (!('username' in data) || isValidUsername(data.username))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 10. Platform Star Ratings (1–5 stars + username only, zero description, one per user)
+    match /ratings/{userId} {
+      allow get, list: if true;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidRating(incoming())
+        && (!('username' in incoming()) || isAdmin() || incoming().username == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isNotBanned();
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidRating(incoming())
+        && (!('username' in incoming()) || isAdmin() || incoming().username == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isNotBanned();
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    function isValidActivityEvent(data) {
+      return data.keys().hasAll(['type', 'username', 'listingTitle', 'isAdmin', 'createdAt'])
+        && data.keys().hasOnly(['type', 'username', 'listingTitle', 'isAdmin', 'createdAt'])
+        && data.type in ['buy', 'list', 'seller_badge', 'buyer_badge', 'boost', 'support']
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 24
+        && data.listingTitle is string && data.listingTitle.size() >= 1 && data.listingTitle.size() <= 80
+        && data.isAdmin is bool
+        && data.createdAt is timestamp;
+    }
+
+    // 11. Public Real-Time Activity Notifications (admin-verified buys & live listings only)
+    match /activityFeed/{eventId} {
+      allow get, list: if true;
+      allow create: if isValidId(eventId)
+        && isAdmin()
+        && isValidActivityEvent(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+  }
+}
