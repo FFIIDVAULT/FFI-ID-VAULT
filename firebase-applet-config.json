@@ -1,9 +1,12 @@
 {
   "projectId": "ffi-id-vault",
   "appId": "1:217644874045:web:3ac8673c8bcc3f8ed32d54",
-  "apiKey": "YOUR_FIREBASE_API_KEY",
+  "apiKey": "AIzaSyBrEZ6Lo9lbWmdwC213ICGcX2murYciZas",
   "authDomain": "ffi-id-vault.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
   "storageBucket": "ffi-id-vault.firebasestorage.app",
   "messagingSenderId": "217644874045",
-  "measurementId": "G-R3TV4M68QF"
+  "measurementId": "G-R3TV4M68QF",
+  "oAuthClientId": "217644874045-216su5tuc0s06m5cvk07indlekr7b2gp.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
 }
